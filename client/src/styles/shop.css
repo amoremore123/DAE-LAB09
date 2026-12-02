@@ -1,0 +1,59 @@
+/* Shared store building blocks (lab 14). */
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: .4rem;
+  padding: .6rem 1.1rem;
+  border: 1px solid var(--ink);
+  border-radius: 8px;
+  background: #fff;
+  color: var(--ink);
+  font-weight: 700;
+  cursor: pointer;
+}
+.btn--primary { border-color: var(--accent); background: var(--accent); color: #fff; }
+.btn--dark { background: var(--ink); color: #fff; }
+.btn:disabled { opacity: .55; cursor: not-allowed; }
+.page { padding: 2rem 0 3rem; }
+.page h1 { margin: 0 0 1rem; font-size: 2rem; }
+.notice {
+  padding: .85rem 1rem;
+  border-radius: 8px;
+  border: 1px solid #e3d9a6;
+  background: #fbf6dc;
+  color: #5c4a06;
+  font-size: .9rem;
+}
+.notice--error { border-color: #e7b4aa; background: #fdecea; color: #8a1c12; }
+.notice--ok { border-color: #a9d3b5; background: #e8f5ec; color: #1e5b31; }
+.status-pill {
+  display: inline-block;
+  padding: .15rem .6rem;
+  border-radius: 99px;
+  background: #fbf6dc;
+  color: #5c4a06;
+  font-size: .75rem;
+  font-weight: 700;
+}
+.cart-link { position: relative; }
+.cart-badge {
+  display: inline-grid;
+  place-items: center;
+  min-width: 1.35rem;
+  height: 1.35rem;
+  margin-left: .3rem;
+  padding: 0 .35rem;
+  border-radius: 99px;
+  background: var(--accent);
+  color: #fff;
+  font-size: .75rem;
+  font-weight: 700;
+}
+.header-user { display: flex; align-items: center; gap: .6rem; font-size: .85rem; }
+.header-user button {
+  padding: .3rem .7rem;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: #fff;
+}

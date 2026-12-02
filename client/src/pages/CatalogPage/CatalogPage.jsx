@@ -1,7 +1,10 @@
 import { useEffect, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
+import { toast } from "sonner";
 import CategoryFilter from "../../components/CategoryFilter/CategoryFilter.jsx";
 import ProductCard from "../../components/ProductCard/ProductCard.jsx";
+import { useAuth } from "../../hooks/useAuth.js";
+import { useCart } from "../../hooks/useCart.js";
 import categoryService from "../../services/categoryService.js";
 import productService from "../../services/productService.js";
 import { describeError } from "../../services/apiClient.js";
@@ -10,6 +13,9 @@ import "./CatalogPage.css";
 export default function CatalogPage() {
   const [searchParams, setSearchParams] = useSearchParams();
   const selectedCategory = searchParams.get("category") ?? "";
+  const { user } = useAuth();
+  const cart = useCart();
+  const canManage = Boolean(user?.is_staff);
   const [categories, setCategories] = useState([]);
   const [products, setProducts] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -53,6 +59,11 @@ export default function CatalogPage() {
     setAttempt((n) => n + 1);
   }
 
+  function handleAdd(product) {
+    cart.add(product);
+    toast.success(`${product.name} agregado al carrito`);
+  }
+
   async function handleDelete(product) {
     if (!window.confirm(`¿Eliminar «${product.name}» del catálogo?`)) return;
     setDeletingId(product.id);
@@ -66,6 +77,8 @@ export default function CatalogPage() {
     }
   }
 
+  const quantityInCart = (id) => cart.items.find((item) => item.id === id)?.quantity ?? 0;
+
   return (
     <section className="catalog" aria-labelledby="catalog-heading">
       <div className="catalog__header">
@@ -73,7 +86,7 @@ export default function CatalogPage() {
           <p className="eyebrow">TIENDA AURA</p>
           <h1 id="catalog-heading">Catálogo de productos</h1>
         </div>
-        <Link className="catalog__new" to="/products/new">+ Nuevo producto</Link>
+        {canManage && <Link className="catalog__new" to="/products/new">+ Nuevo producto</Link>}
       </div>
 
       <CategoryFilter
@@ -106,6 +119,9 @@ export default function CatalogPage() {
                 <ProductCard
                   key={product.id}
                   product={product}
+                  inCart={quantityInCart(product.id)}
+                  onAddToCart={handleAdd}
+                  canManage={canManage}
                   onDelete={handleDelete}
                   deleting={deletingId === product.id}
                 />

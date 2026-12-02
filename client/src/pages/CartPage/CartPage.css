@@ -1,0 +1,12 @@
+.cart__table { width: 100%; border-collapse: collapse; background: #fff; border: 1px solid var(--line); border-radius: 12px; overflow: hidden; }
+.cart__table th, .cart__table td { padding: .8rem 1rem; text-align: left; border-bottom: 1px solid var(--line); }
+.cart__table th { font-size: .8rem; color: var(--muted); background: #fbfaf7; }
+.cart__table input { width: 4.5rem; padding: .4rem; border: 1px solid #c9cbc1; border-radius: 6px; font: inherit; }
+.cart__product { display: flex; align-items: center; gap: .8rem; }
+.cart__product img { width: 64px; height: 48px; object-fit: cover; border-radius: 6px; }
+.cart__product small { display: block; color: var(--muted); }
+.cart__remove { border: 0; background: none; color: #b3261e; text-decoration: underline; }
+.cart__summary { display: grid; gap: .8rem; max-width: 560px; margin: 1.5rem 0 0 auto; }
+.cart__total { margin: 0; font-size: 1.3rem; text-align: right; }
+.cart__actions { display: flex; justify-content: flex-end; gap: .75rem; }
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }

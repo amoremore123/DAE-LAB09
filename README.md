@@ -1,23 +1,38 @@
-# DAE LAB13 — Estructura de comercio electrónico (Tienda Aura)
+# DAE LAB14 — Componentes de la tienda (Tienda Aura)
 
-Alumna: Amore Salcedo Macedo · Parte del proyecto del laboratorio 12.
+Alumna: Amore Salcedo Macedo · Parte del proyecto del laboratorio 13.
 
 ## Reparto entre servidor y cliente
 
-| Carpeta | Tecnología | Responsabilidad |
+| Pieza | Servidor (`server/`, Django + DRF) | Cliente (`client/`, React + Vite) |
 |---|---|---|
-| `server/` | Django 6 + Django REST Framework + django-cors-headers | Modelos `Category` y `Product` (app `catalog`), administrador, API REST en `/api/`, imágenes en `/media/` |
-| `client/` | React 19 + Vite + Axios + React Router | Catálogo, filtro por categoría, alta, edición y borrado. Todo el acceso al API pasa por `src/services/` |
+| Base de datos | `catalog` (Category, Product) y `orders` (Order, OrderItem) con migraciones | — |
+| Identidad | `accounts`: `POST /api/auth/login/` (authenticate + Token), `GET /api/auth/me/`, `POST /api/auth/logout/` | `authService`, `AuthProvider`/`useAuth`, `LoginPage`, sesión en `localStorage` |
+| Token | `TokenAuthentication` (`rest_framework.authtoken`) | Interceptor de Axios en `services/apiClient.js` que envía `Authorization: Token …` |
+| Protección | `OrderViewSet` con `IsAuthenticated`, filtrado por `request.user`; catálogo con `IsStaffOrReadOnly` | `ProtectedRoute` para `/orders` y para el alta y la edición de productos |
+| Carrito | — (no existe en el servidor) | `CartProvider`/`useCart` + `utils/cart.js`, persistido en `localStorage` |
+| Pedido | `POST /api/orders/`: valida stock con `select_for_update`, congela el precio, descuenta stock y calcula el total | `orderService.create` envía solo `product_id` y `quantity` |
+| Pantallas | Admin: pedido con sus líneas en un `TabularInline` | Catálogo `/`, detalle `/products/:id`, carrito `/cart`, ingreso `/login`, mis pedidos `/orders` |
 
-### API del catálogo
+## Dónde vive el carrito y por qué
 
-| Método | Ruta | Uso |
-|---|---|---|
-| GET | `/api/categories/` | Listar categorías |
-| GET | `/api/products/` | Listar productos con la categoría anidada |
-| GET | `/api/products/?category=<id>` | Filtrar por categoría |
-| GET / PATCH / DELETE | `/api/products/<id>/` | Obtener, modificar y eliminar |
-| POST | `/api/products/` | Crear (multipart, admite imagen) |
+El carrito vive **solo en el cliente**, en `CartProvider`, que envuelve al enrutador desde `main.jsx`.
+
+- **Estado compartido:** como está por encima de las rutas, el catálogo, el detalle, el carrito y el contador de la cabecera leen y modifican la misma copia con `useCart()`. Ninguna pantalla guarda su propio carrito.
+- **Persistencia:** un `useEffect` guarda los artículos en `localStorage` (`tienda-aura-cart`) cada vez que cambian, y `useReducer` lo carga al iniciar. Así el carrito sobrevive a una recarga y también se puede llenar sin haber ingresado.
+- **Por qué no en el servidor:** un carrito es una intención, no un compromiso. No reserva stock ni necesita identidad. Guardarlo en el servidor obligaría a ingresar antes de comprar y llenaría la base de datos de carritos abandonados.
+- **El total del carrito es provisional:** se calcula con los precios que mostró el catálogo. El servidor vuelve a leer los precios y el stock al crear el pedido, y ese total es el que vale.
+
+## Cuándo se descuenta el stock
+
+El stock se descuenta **al crear el pedido** (estado `pending`), dentro de `transaction.atomic()` y con `select_for_update()` sobre los productos.
+
+- Así, la última unidad no se puede vender dos veces: el segundo pedido recibe 400 con `Insufficient stock`.
+- Si se descontara al pagar, dos clientes podrían crear pedidos por la misma unidad y uno se enteraría del problema recién al pagar.
+- Si los pedidos llegan a la vez, hay dos defensas:
+  1. `select_for_update()` bloquea las filas de los productos: en PostgreSQL, el segundo pedido espera al primero y luego lee el stock real.
+  2. El descuento es un `UPDATE … SET stock = stock - n WHERE stock >= n` atómico. Si no actualiza ninguna fila, la transacción se revierte con 400. Esto funciona incluso en SQLite, donde `select_for_update` no tiene efecto.
+- Queda pendiente para el pago (semana 16): liberar el stock de los pedidos `pending` que se anulen o venzan.
 
 ## Levantar el servidor (puerto 8013)
 
@@ -26,12 +41,12 @@ cd server
 py -m venv .venv
 .\.venv\Scripts\python.exe -m pip install -r requirements.txt
 .\.venv\Scripts\python.exe manage.py migrate
-.\.venv\Scripts\python.exe manage.py seed_catalog      # 3 categorías y 9 productos con imagen
-.\.venv\Scripts\python.exe manage.py createsuperuser   # para entrar a /admin/
+.\.venv\Scripts\python.exe manage.py seed_catalog
+.\.venv\Scripts\python.exe manage.py createsuperuser
 .\.venv\Scripts\python.exe manage.py runserver 127.0.0.1:8013
 ```
 
-CORS acepta `http://127.0.0.1:5173` y `http://localhost:5173`. Para cambiarlo, define `DJANGO_CORS_ORIGINS`.
+Crea los usuarios de prueba desde `/admin/auth/user/add/`, con las credenciales acordadas en clase. No se guardan en el repositorio.
 
 ## Levantar el cliente (puerto 5173)
 
@@ -41,19 +56,9 @@ npm ci
 npm run dev -- --host 127.0.0.1 --port 5173
 ```
 
-La dirección del API se configura solo en `src/services/apiClient.js`. Por defecto es `http://127.0.0.1:8013/api/`; se puede cambiar con `VITE_API_URL`.
-
-## Estructura del cliente
-
-- `src/services/`: `apiClient.js` (Axios), `productService.js`, `categoryService.js` y `examService.js` (lab 12).
-- `src/pages/`: `CatalogPage` (`/`), `ProductFormPage` (`/products/new` y `/products/:id/edit`) y `CinemaPage` (`/cartelera`, labs 9–12).
-- `src/components/`: `ProductCard`, `CategoryFilter` y los componentes de laboratorios anteriores.
-
 ## Verificación
 
 ```powershell
-cd server; .\.venv\Scripts\python.exe manage.py test catalog quiz
+cd server; .\.venv\Scripts\python.exe manage.py test catalog quiz accounts orders
 cd client; npm run lint; npm run build
 ```
-
-Las evidencias están en `evidencias/` y el entregable es `GLAB-S13-MMONTGOMERY-2026-02.docx`.
