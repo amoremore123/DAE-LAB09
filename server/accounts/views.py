@@ -1,26 +1,29 @@
 from rest_framework import status
-from rest_framework.authtoken.models import Token
-from rest_framework.generics import GenericAPIView
 from rest_framework.permissions import AllowAny, IsAuthenticated
 from rest_framework.response import Response
+from rest_framework.throttling import ScopedRateThrottle
 from rest_framework.views import APIView
+from rest_framework_simplejwt.exceptions import TokenError
+from rest_framework_simplejwt.tokens import RefreshToken
+from rest_framework_simplejwt.views import TokenObtainPairView, TokenRefreshView
 
-from .serializers import LoginSerializer, UserSerializer
+from .serializers import UserSerializer
 
 
-class LoginView(GenericAPIView):
-    """POST username/password -> {token, user}; 400 with the error otherwise."""
+class LoginTokenView(TokenObtainPairView):
+    """POST username/password -> {access, refresh}. Limited to a few tries per minute."""
 
-    serializer_class = LoginSerializer
     permission_classes = [AllowAny]
     authentication_classes = []
+    throttle_classes = [ScopedRateThrottle]
+    throttle_scope = 'login'
 
-    def post(self, request):
-        serializer = self.get_serializer(data=request.data)
-        serializer.is_valid(raise_exception=True)
-        user = serializer.validated_data['user']
-        token, _ = Token.objects.get_or_create(user=user)
-        return Response({'token': token.key, 'user': UserSerializer(user).data})
+
+class RefreshTokenView(TokenRefreshView):
+    """POST refresh -> new {access, refresh}; the old refresh is blacklisted."""
+
+    permission_classes = [AllowAny]
+    authentication_classes = []
 
 
 class MeView(APIView):
@@ -31,8 +34,13 @@ class MeView(APIView):
 
 
 class LogoutView(APIView):
+    """Blacklists the refresh token so it cannot create new access tokens."""
+
     permission_classes = [IsAuthenticated]
 
     def post(self, request):
-        Token.objects.filter(user=request.user).delete()
+        try:
+            RefreshToken(request.data.get('refresh', '')).blacklist()
+        except TokenError:
+            pass  # Already expired or invalid: nothing left to revoke.
         return Response(status=status.HTTP_204_NO_CONTENT)

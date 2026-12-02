@@ -1,38 +1,66 @@
-# DAE LAB14 — Componentes de la tienda (Tienda Aura)
+# DAE LAB15 — Seguridad de la tienda (Tienda Aura)
 
-Alumna: Amore Salcedo Macedo · Parte del proyecto del laboratorio 13.
+Alumna: Amore Salcedo Macedo · Parte del proyecto del laboratorio 14.
 
-## Reparto entre servidor y cliente
+## Autenticación con JWT
 
-| Pieza | Servidor (`server/`, Django + DRF) | Cliente (`client/`, React + Vite) |
-|---|---|---|
-| Base de datos | `catalog` (Category, Product) y `orders` (Order, OrderItem) con migraciones | — |
-| Identidad | `accounts`: `POST /api/auth/login/` (authenticate + Token), `GET /api/auth/me/`, `POST /api/auth/logout/` | `authService`, `AuthProvider`/`useAuth`, `LoginPage`, sesión en `localStorage` |
-| Token | `TokenAuthentication` (`rest_framework.authtoken`) | Interceptor de Axios en `services/apiClient.js` que envía `Authorization: Token …` |
-| Protección | `OrderViewSet` con `IsAuthenticated`, filtrado por `request.user`; catálogo con `IsStaffOrReadOnly` | `ProtectedRoute` para `/orders` y para el alta y la edición de productos |
-| Carrito | — (no existe en el servidor) | `CartProvider`/`useCart` + `utils/cart.js`, persistido en `localStorage` |
-| Pedido | `POST /api/orders/`: valida stock con `select_for_update`, congela el precio, descuenta stock y calcula el total | `orderService.create` envía solo `product_id` y `quantity` |
-| Pantallas | Admin: pedido con sus líneas en un `TabularInline` | Catálogo `/`, detalle `/products/:id`, carrito `/cart`, ingreso `/login`, mis pedidos `/orders` |
+| Ruta | Para qué |
+|---|---|
+| `POST /api/token/` | Usuario y contraseña → `access` y `refresh`. Máximo 10 intentos por minuto. |
+| `POST /api/token/refresh/` | `refresh` → un `access` nuevo. El `refresh` usado pasa a la lista negra. |
+| `GET /api/auth/me/` | Datos del usuario del token. |
+| `POST /api/auth/logout/` | Manda el `refresh` a la lista negra. |
 
-## Dónde vive el carrito y por qué
+- El `access` dura `JWT_ACCESS_MINUTES` minutos (5 por defecto); el `refresh`, un día.
+- Todas las peticiones protegidas llevan `Authorization: Bearer <access>`.
 
-El carrito vive **solo en el cliente**, en `CartProvider`, que envuelve al enrutador desde `main.jsx`.
+## Permisos por recurso
 
-- **Estado compartido:** como está por encima de las rutas, el catálogo, el detalle, el carrito y el contador de la cabecera leen y modifican la misma copia con `useCart()`. Ninguna pantalla guarda su propio carrito.
-- **Persistencia:** un `useEffect` guarda los artículos en `localStorage` (`tienda-aura-cart`) cada vez que cambian, y `useReducer` lo carga al iniciar. Así el carrito sobrevive a una recarga y también se puede llenar sin haber ingresado.
-- **Por qué no en el servidor:** un carrito es una intención, no un compromiso. No reserva stock ni necesita identidad. Guardarlo en el servidor obligaría a ingresar antes de comprar y llenaría la base de datos de carritos abandonados.
-- **El total del carrito es provisional:** se calcula con los precios que mostró el catálogo. El servidor vuelve a leer los precios y el stock al crear el pedido, y ese total es el que vale.
+| Recurso | Sin sesión | Cliente con token | Personal (`is_staff`) |
+|---|---|---|---|
+| Ver productos y categorías | Sí | Sí | Sí |
+| Crear, editar o borrar productos y categorías | 401 | 403 | Sí |
+| Exámenes del quiz (escritura) | 401 | 403 | Sí |
+| Pedidos (ver y crear) | 401 | Solo los suyos (uno ajeno da 404) | Solo los suyos |
 
-## Cuándo se descuenta el stock
+El permiso por defecto de la API es `IsAuthenticated`: lo que es público lo dice cada vista.
 
-El stock se descuenta **al crear el pedido** (estado `pending`), dentro de `transaction.atomic()` y con `select_for_update()` sobre los productos.
+## Token en el cliente
 
-- Así, la última unidad no se puede vender dos veces: el segundo pedido recibe 400 con `Insufficient stock`.
-- Si se descontara al pagar, dos clientes podrían crear pedidos por la misma unidad y uno se enteraría del problema recién al pagar.
-- Si los pedidos llegan a la vez, hay dos defensas:
-  1. `select_for_update()` bloquea las filas de los productos: en PostgreSQL, el segundo pedido espera al primero y luego lee el stock real.
-  2. El descuento es un `UPDATE … SET stock = stock - n WHERE stock >= n` atómico. Si no actualiza ninguna fila, la transacción se revierte con 400. Esto funciona incluso en SQLite, donde `select_for_update` no tiene efecto.
-- Queda pendiente para el pago (semana 16): liberar el stock de los pedidos `pending` que se anulen o venzan.
+- Solo `client/src/services/apiClient.js` toca los tokens.
+- El `access` vive en memoria. El `refresh` se guarda en `localStorage` para que la sesión sobreviva a una recarga.
+- El interceptor de petición agrega `Bearer`.
+- El interceptor de respuesta, ante un 401, refresca una vez y repite la petición. Si el refresco falla, cierra la sesión y lleva a `/login`.
+
+## Variables de entorno
+
+Copia `server/.env.example` a `server/.env` y `client/.env.example` a `client/.env`. Ninguno de los dos `.env` se sube al repositorio.
+
+- **Servidor:** `DJANGO_SECRET_KEY`, `DJANGO_DEBUG`, `DJANGO_ALLOWED_HOSTS`, `DJANGO_CORS_ORIGINS`, `JWT_ACCESS_MINUTES`, `DJANGO_LOGIN_RATE`.
+- **Cliente:** solo `VITE_API_URL`. Vite mete las variables `VITE_*` en el JavaScript que descarga el navegador, así que ahí nunca va un secreto.
+
+## Informe de auditoría
+
+| # | Comprobación | Hallazgo | Corrección | Estado |
+|---|---|---|---|---|
+| 1 | Autenticación por token con caducidad | Token de DRF sin caducidad | SimpleJWT: access de 5 min, refresh de 1 día con rotación y lista negra | Corregido |
+| 2 | Permiso por defecto | `AllowAny` | `IsAuthenticated`; las vistas públicas lo declaran | Corregido |
+| 3 | Catálogo: escritura solo personal | Ya era `IsStaffOrReadOnly` | Prueba automática 401/403 | Correcto |
+| 4 | Otros recursos de escritura | El API del quiz aceptaba escrituras sin sesión | `IsStaffOrReadOnly` en el quiz | Corregido |
+| 5 | Pedido ajeno (IDOR) | Ya filtraba por dueño: 404 | Prueba automática | Correcto |
+| 6 | Total calculado en el servidor | Ya ignoraba `total` y `unit_price` enviados | Prueba automática | Correcto |
+| 7 | Fuerza bruta en el ingreso | Sin límite de intentos | 10 intentos por minuto: 429 | Corregido |
+| 8 | Token en el cliente | Token permanente en `localStorage` | Access en memoria; refresh con rotación | Corregido (mejorable) |
+| 9 | Claves y direcciones en el código | La clave y los orígenes ya venían del entorno | `.env` con python-dotenv, `ALLOWED_HOSTS` del entorno, `.env.example` | Corregido |
+| 10 | `manage.py check --deploy` | 1 error y 4 avisos | Correo SMTP y cookies seguras, HTTPS y HSTS cuando `DEBUG=0` | Corregido |
+| 11 | Dependencias con vulnerabilidades | `npm audit` y `pip-audit`: 0 | — | Correcto |
+| 12 | Claves en el repositorio | Ninguna en el historial | `.env*` en `.gitignore` | Correcto |
+
+**Pendientes:**
+
+- HTTPS real y HSTS con subdominios y preload: necesita dominio y certificado.
+- Pasar el refresh a una cookie `HttpOnly`.
+- Base de datos PostgreSQL para producción.
 
 ## Levantar el servidor (puerto 8013)
 
@@ -40,18 +68,18 @@ El stock se descuenta **al crear el pedido** (estado `pending`), dentro de `tran
 cd server
 py -m venv .venv
 .\.venv\Scripts\python.exe -m pip install -r requirements.txt
+copy .env.example .env   # y completa DJANGO_SECRET_KEY
 .\.venv\Scripts\python.exe manage.py migrate
 .\.venv\Scripts\python.exe manage.py seed_catalog
 .\.venv\Scripts\python.exe manage.py createsuperuser
 .\.venv\Scripts\python.exe manage.py runserver 127.0.0.1:8013
 ```
 
-Crea los usuarios de prueba desde `/admin/auth/user/add/`, con las credenciales acordadas en clase. No se guardan en el repositorio.
-
 ## Levantar el cliente (puerto 5173)
 
 ```powershell
 cd client
+copy .env.example .env
 npm ci
 npm run dev -- --host 127.0.0.1 --port 5173
 ```

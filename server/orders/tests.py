@@ -1,5 +1,5 @@
 from django.contrib.auth import get_user_model
-from rest_framework.authtoken.models import Token
+from rest_framework_simplejwt.tokens import RefreshToken
 from rest_framework.test import APITestCase
 
 from catalog.models import Category, Product
@@ -17,8 +17,8 @@ class OrderApiTests(APITestCase):
         self.last = Product.objects.create(category=home, name='Lámpara', price='99.90', stock=1)
 
     def auth(self, user):
-        token, _ = Token.objects.get_or_create(user=user)
-        self.client.credentials(HTTP_AUTHORIZATION=f'Token {token.key}')
+        access = RefreshToken.for_user(user).access_token
+        self.client.credentials(HTTP_AUTHORIZATION=f'Bearer {access}')
 
     def test_orders_require_authentication(self):
         self.assertEqual(self.client.get('/api/orders/').status_code, 401)
@@ -54,3 +54,24 @@ class OrderApiTests(APITestCase):
         }, format='json')
         self.auth(self.luis)
         self.assertEqual(self.client.get('/api/orders/').json(), [])
+
+    def test_manipulated_total_is_ignored(self):
+        self.auth(self.ana)
+        response = self.client.post('/api/orders/', {
+            'items': [{'product_id': self.cup.id, 'quantity': 2, 'unit_price': '0.01'}],
+            'total': '1.00',
+        }, format='json')
+        self.assertEqual(response.status_code, 201)
+        order = Order.objects.get(pk=response.json()['id'])
+        self.assertEqual(str(order.total), '20.00')
+        self.assertEqual(str(order.items.get().unit_price), '10.00')
+
+    def test_other_users_order_is_404(self):
+        self.auth(self.ana)
+        order_id = self.client.post('/api/orders/', {
+            'items': [{'product_id': self.cup.id, 'quantity': 1}],
+        }, format='json').json()['id']
+        self.auth(self.luis)
+        self.assertEqual(self.client.get(f'/api/orders/{order_id}/').status_code, 404)
+        self.auth(self.ana)
+        self.assertEqual(self.client.get(f'/api/orders/{order_id}/').status_code, 200)

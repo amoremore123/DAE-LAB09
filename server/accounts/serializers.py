@@ -1,4 +1,4 @@
-from django.contrib.auth import authenticate, get_user_model
+from django.contrib.auth import get_user_model
 from rest_framework import serializers
 
 
@@ -13,21 +13,3 @@ class UserSerializer(serializers.ModelSerializer):
     def get_full_name(self, user):
         return user.get_full_name() or user.username
 
-
-class LoginSerializer(serializers.Serializer):
-    username = serializers.CharField()
-    password = serializers.CharField(write_only=True, trim_whitespace=False,
-                                     style={'input_type': 'password'})
-
-    def validate(self, attrs):
-        user = authenticate(
-            request=self.context.get('request'),
-            username=attrs['username'],
-            password=attrs['password'],
-        )
-        if user is None:
-            raise serializers.ValidationError(
-                'Invalid username or password.', code='authorization'
-            )
-        attrs['user'] = user
-        return attrs

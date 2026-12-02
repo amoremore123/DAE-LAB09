@@ -1,32 +1,28 @@
-// Browser persistence of the signed-in identity. Storage can be unavailable
-// (private mode, blocked site data), so every access is guarded.
-const SESSION_KEY = "tienda-aura-session";
+// Browser copy of who is signed in (name, staff flag), so the header can show
+// it after a reload. The tokens are not here: they live in apiClient.js.
+// Storage can be unavailable (private mode, blocked site data), so every access is guarded.
+const USER_KEY = "tienda-aura-user";
 
-export function loadSession() {
+export function loadUser() {
   try {
-    const saved = JSON.parse(window.localStorage.getItem(SESSION_KEY) ?? "null");
-    return saved?.token && saved?.user ? saved : null;
+    return JSON.parse(window.localStorage.getItem(USER_KEY) ?? "null");
   } catch {
     return null;
   }
 }
 
-export function saveSession(session) {
+export function saveUser(user) {
   try {
-    window.localStorage.setItem(SESSION_KEY, JSON.stringify(session));
+    window.localStorage.setItem(USER_KEY, JSON.stringify(user));
   } catch {
-    /* The session still lives in memory for this tab. */
+    /* The user still lives in memory for this tab. */
   }
 }
 
-export function clearSession() {
+export function clearUser() {
   try {
-    window.localStorage.removeItem(SESSION_KEY);
+    window.localStorage.removeItem(USER_KEY);
   } catch {
     /* Nothing to clear. */
   }
-}
-
-export function getToken() {
-  return loadSession()?.token ?? null;
 }

@@ -1,8 +1,15 @@
+from django.contrib.auth import get_user_model
 from rest_framework.test import APITestCase
 
 
 class QuizApiTests(APITestCase):
+    def test_anonymous_cannot_write(self):
+        self.assertEqual(self.client.get('/api/exams/').status_code, 200)
+        self.assertEqual(self.client.post('/api/exams/', {'title': 'X'}, format='json').status_code, 401)
+
     def test_crud_validation_and_pagination(self):
+        staff = get_user_model().objects.create_user('staff', password='x', is_staff=True)
+        self.client.force_authenticate(staff)
         exam = self.client.post('/api/exams/', {'title': 'Python'}, format='json')
         self.assertEqual(exam.status_code, 201)
         body = {'exam': exam.data['id'], 'text': 'Choose Python', 'options': [

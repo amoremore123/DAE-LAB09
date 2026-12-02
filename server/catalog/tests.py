@@ -44,3 +44,12 @@ class CatalogApiTests(APITestCase):
             'name': 'X', 'price': '1.00', 'stock': 1, 'category_id': self.home.id,
         }, format='json')
         self.assertEqual(response.status_code, 401)
+
+    def test_writes_are_staff_only(self):
+        body = {'name': 'Cojín', 'price': '15.00', 'stock': 2, 'category_id': self.home.id}
+        self.assertEqual(self.client.post('/api/products/', body, format='json').status_code, 401)
+        customer = get_user_model().objects.create_user('cliente', password='x')
+        self.client.force_authenticate(customer)
+        self.assertEqual(self.client.post('/api/products/', body, format='json').status_code, 403)
+        product = Product.objects.get(name='Taza')
+        self.assertEqual(self.client.delete(f'/api/products/{product.id}/').status_code, 403)

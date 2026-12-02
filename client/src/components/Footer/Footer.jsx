@@ -10,7 +10,7 @@ export default function Footer() {
         <span>Lima, Perú · Todos los días de 14:00 a 23:00</span>
       </div>
       <small>
-        Tienda ficticia para el laboratorio 14 · Amore Salcedo Macedo
+        Tienda ficticia para el laboratorio 15 · Amore Salcedo Macedo
       </small>
     </footer>
   );

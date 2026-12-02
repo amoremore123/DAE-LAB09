@@ -6,7 +6,7 @@ import { describeError } from "../../services/apiClient.js";
 import "./LoginPage.css";
 
 export default function LoginPage() {
-  const { login, isAuthenticated } = useAuth();
+  const { login, isAuthenticated, sessionExpired } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
   const from = location.state?.from ?? "/";
@@ -30,7 +30,7 @@ export default function LoginPage() {
       toast.success(`Bienvenida, ${user.full_name}`);
       navigate(from, { replace: true });
     } catch (failure) {
-      setError(failure.response?.status === 400
+      setError(failure.response?.status === 401
         ? "Usuario o contraseña incorrectos."
         : describeError(failure));
       setSending(false);
@@ -41,7 +41,10 @@ export default function LoginPage() {
     <section className="page login" aria-labelledby="login-heading">
       <p className="eyebrow">TIENDA AURA</p>
       <h1 id="login-heading">Ingresar</h1>
-      {location.state?.from && (
+      {sessionExpired && (
+        <p className="notice notice--error">Tu sesión expiró. Ingresa de nuevo para continuar.</p>
+      )}
+      {location.state?.from && !sessionExpired && (
         <p className="notice">Ingresa para continuar con {location.state.from === "/cart" ? "tu pedido" : "esa pantalla"}.</p>
       )}
       <form onSubmit={handleSubmit}>
